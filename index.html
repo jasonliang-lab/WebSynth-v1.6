@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSynth - Polyphonic Piano</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --white-key-width: 45px;
+            --white-key-height: 180px;
+            --black-key-width: 28px;
+            --black-key-height: 110px;
+        }
+
+        #keyboard-container {
+            display: flex;
+            position: relative;
+            padding: 20px;
+            background: #1a1a1a;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            user-select: none;
+            overflow-x: auto;
+            min-height: 240px;
+        }
+
+        .white-key {
+            width: var(--white-key-width);
+            height: var(--white-key-height);
+            background: linear-gradient(to bottom, #eee 0%, #fff 100%);
+            border: 1px solid #ccc;
+            border-radius: 0 0 5px 5px;
+            position: relative;
+            z-index: 1;
+            cursor: pointer;
+            transition: background 0.1s;
+            flex-shrink: 0;
+        }
+
+        .white-key.active {
+            background: #93c5fd !important;
+            box-shadow: inset 0 5px 10px rgba(0,0,0,0.2);
+        }
+
+        .black-key {
+            width: var(--black-key-width);
+            height: var(--black-key-height);
+            background: linear-gradient(to bottom, #444 0%, #000 100%);
+            border-radius: 0 0 3px 3px;
+            position: absolute;
+            z-index: 2;
+            cursor: pointer;
+            margin-left: calc(var(--black-key-width) / -2);
+            transition: background 0.1s;
+            flex-shrink: 0;
+        }
+
+        .black-key.active {
+            background: #1e40af !important;
+            box-shadow: inset 0 2px 5px rgba(255,255,255,0.2);
+        }
+
+        @media (max-width: 1024px) {
+            :root {
+                --white-key-width: 35px;
+                --white-key-height: 150px;
+                --black-key-width: 22px;
+                --black-key-height: 90px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="max-w-6xl w-full space-y-6">
+        <!-- Header & Controls -->
+        <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 shadow-2xl space-y-6">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="flex flex-col">
+                    <h1 class="text-3xl font-bold tracking-tight text-white">WebSynth <span class="text-blue-400 font-normal text-lg">v1.5</span></h1>
+                    <p class="text-[10px] text-slate-400 uppercase tracking-widest">High Headroom Audio Engine</p>
+                </div>
+                
+                <div class="flex flex-wrap justify-center gap-6 text-sm">
+                    <div class="flex flex-col gap-1">
+                        <label class="text-slate-400 uppercase text-xs font-semibold">Waveform</label>
+                        <select id="waveform" onchange="this.blur()" class="bg-slate-700 border border-slate-600 rounded px-2 py-1 outline-none focus:ring-2 ring-blue-500">
+                            <option value="sine">Sine</option>
+                            <option value="square">Square</option>
+                            <option value="sawtooth">Sawtooth</option>
+                            <option value="triangle">Triangle</option>
+                            <option value="rich">Rich (3-Voice Chorus)</option>
+                        </select>
+                    </div>
+
+                    <div class="flex flex-col gap-1">
+                        <label class="text-slate-400 uppercase text-xs font-semibold">Transposition</label>
+                        <select id="transposition" onchange="this.blur()" class="bg-slate-700 border border-slate-600 rounded px-2 py-1 outline-none focus:ring-2 ring-blue-500">
+                            <option value="0">Concert Pitch (C)</option>
+                            <option value="-2">Bb (-2 semitones)</option>
+                            <option value="3">Eb (+3 semitones)</option>
+                        </select>
+                    </div>
+
+                    <div class="flex flex-col gap-1 min-w-[100px]">
+                        <label class="text-slate-400 uppercase text-xs font-semibold">Latch Vol</label>
+                        <input id="latchVolume" type="range" min="0" max="1" step="0.05" value="0.8" oninput="this.blur()" class="accent-red-500">
+                    </div>
+
+                    <div class="flex flex-col gap-1 min-w-[100px]">
+                        <label class="text-slate-400 uppercase text-xs font-semibold">Master Vol</label>
+                        <input id="masterVolume" type="range" min="0" max="1" step="0.05" value="0.8" oninput="this.blur()" class="accent-blue-500">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-center px-4 py-3 bg-slate-900/50 rounded-lg border border-slate-700/30">
+                <div class="flex items-center gap-6">
+                    <div class="flex flex-col">
+                        <span class="text-[10px] text-slate-500 font-bold uppercase">Mapping Octave</span>
+                        <span id="octaveDisplay" class="font-mono text-blue-400 text-lg">C4 - F5</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-[10px] text-slate-500 font-bold uppercase">Chord Latch</span>
+                        <span id="latchDisplay" class="font-mono text-slate-500 transition-colors">READY</span>
+                    </div>
+                </div>
+                <div class="text-[10px] text-slate-500 text-right hidden sm:block">
+                    <span class="text-slate-300">Z-M / ,-'</span> Chromatic Keyboard<br>
+                    <span class="text-slate-300">ARROWS</span> Shift Octave (C3/C4/C5)
+                </div>
+            </div>
+        </div>
+
+        <!-- Visual Keyboard -->
+        <div class="relative overflow-hidden bg-slate-950 rounded-xl p-2 border border-slate-800">
+            <div id="keyboard-container" class="mx-auto">
+                <!-- Keys generated via JS -->
+            </div>
+        </div>
+
+        <!-- Instructions -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-400">
+            <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700/50">
+                <p class="font-bold text-slate-300 mb-2">CLIPPING PREVENTION</p>
+                <p>Individual voices are capped at 0.2 gain to allow 5-note polyphony without digital distortion. Master Volume acts as the final amplifier stage.</p>
+            </div>
+            <div class="bg-slate-800/50 p-4 rounded-lg border border-slate-700/50">
+                <p class="font-bold text-slate-300 mb-2">ZERO-CLICK ENVELOPES</p>
+                <p>Attack and release ramps now catch the current amplitude state, preventing audio pops during rapid re-triggering of the same notes.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const START_OCTAVE = 3;
+        const END_OCTAVE = 6;
+        const END_NOTE_INDEX = 5; 
+        const ATTACK = 0.02;
+        const RELEASE = 0.2;
+        const VOICE_GAIN = 0.20; // Polyphonic headroom limit
+
+        const keyMap = {
+            'z': 0,  's': 1,  'x': 2,  'd': 3,  'c': 4,  'v': 5,  'g': 6,  'b': 7,  'h': 8,  'n': 9,  'j': 10, 'm': 11,
+            ',': 12, 'l': 13, '.': 14, ';': 15, '/': 16, "'": 17
+        };
+
+        // Audio State
+        let audioCtx = null;
+        let masterGainNode = null;
+        let latchGainNode = null;
+        let baseOctave = 4;
+        
+        let activeOscillators = new Map(); 
+        let latchedNotes = new Map();      
+        let isSpaceHeld = false;           
+
+        const container = document.getElementById('keyboard-container');
+        const waveformSelect = document.getElementById('waveform');
+        const transSelect = document.getElementById('transposition');
+        const volumeSlider = document.getElementById('masterVolume');
+        const latchVolSlider = document.getElementById('latchVolume');
+        const octaveDisplay = document.getElementById('octaveDisplay');
+        const latchDisplay = document.getElementById('latchDisplay');
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            
+            masterGainNode = audioCtx.createGain();
+            masterGainNode.gain.setValueAtTime(volumeSlider.value, audioCtx.currentTime);
+            masterGainNode.connect(audioCtx.destination);
+
+            latchGainNode = audioCtx.createGain();
+            latchGainNode.gain.setValueAtTime(latchVolSlider.value, audioCtx.currentTime);
+            latchGainNode.connect(masterGainNode);
+        }
+
+        function createKeyboard() {
+            container.innerHTML = '';
+            let currentWhiteKeyIndex = 0;
+            const whiteKeyWidth = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--white-key-width'));
+
+            for (let oct = START_OCTAVE; oct <= END_OCTAVE; oct++) {
+                for (let i = 0; i < 12; i++) {
+                    if (oct === END_OCTAVE && i > END_NOTE_INDEX) break;
+                    const noteName = NOTES[i];
+                    const isBlack = noteName.includes('#');
+                    const midiNote = oct * 12 + i + 12; 
+
+                    const keyEl = document.createElement('div');
+                    keyEl.id = `key-${midiNote}`;
+
+                    if (isBlack) {
+                        keyEl.className = 'black-key';
+                        const leftPos = (currentWhiteKeyIndex * whiteKeyWidth);
+                        keyEl.style.left = `${leftPos + 20}px`; 
+                    } else {
+                        keyEl.className = 'white-key';
+                        currentWhiteKeyIndex++;
+                    }
+
+                    keyEl.addEventListener('mousedown', () => handleNoteOn(midiNote));
+                    keyEl.addEventListener('mouseup', () => handleNoteOff(midiNote));
+                    keyEl.addEventListener('mouseleave', () => handleNoteOff(midiNote));
+                    keyEl.addEventListener('touchstart', (e) => { e.preventDefault(); handleNoteOn(midiNote); });
+                    keyEl.addEventListener('touchend', (e) => { e.preventDefault(); handleNoteOff(midiNote); });
+
+                    container.appendChild(keyEl);
+                }
+            }
+        }
+
+        function getFrequency(midiNote) {
+            const transposition = parseInt(transSelect.value);
+            return 440 * Math.pow(2, (midiNote + transposition - 69) / 12);
+        }
+
+        function handleNoteOn(midiNote) {
+            initAudio();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            if (latchedNotes.has(midiNote) || activeOscillators.has(midiNote)) return;
+
+            const gain = audioCtx.createGain();
+            
+            // Force the new node to start at absolute zero to prevent instant 1.0 volume spikes
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(VOICE_GAIN, audioCtx.currentTime + ATTACK);
+
+            const baseFreq = getFrequency(midiNote);
+            let oscillators = []; // We now use an array for ALL waveforms to prevent crashes
+
+            if (waveformSelect.value === 'rich') {
+                // Mimic a piano's 3-string unison grouping, slightly detuned
+                const detuneOffsets = [0, 6, -6]; 
+                
+                // Add a lowpass filter to remove harsh digital highs from the sawtooth
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 1200; 
+                filter.connect(gain);
+
+                detuneOffsets.forEach(offset => {
+                    const osc = audioCtx.createOscillator();
+                    osc.type = 'sawtooth'; 
+                    osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+                    osc.detune.setValueAtTime(offset, audioCtx.currentTime);
+                    
+                    // Lower individual volume so the 3 voices combined don't clip our headroom
+                    const oscGain = audioCtx.createGain();
+                    oscGain.gain.value = 0.33; 
+                    
+                    osc.connect(oscGain);
+                    oscGain.connect(filter);
+                    osc.start();
+                    oscillators.push(osc);
+                });
+            } else {
+                // Standard single-oscillator behavior, but pushed to the array
+                const osc = audioCtx.createOscillator();
+                osc.type = waveformSelect.value;
+                osc.frequency.setValueAtTime(baseFreq, audioCtx.currentTime);
+                osc.connect(gain);
+                osc.start();
+                oscillators.push(osc);
+            }
+            
+            if (isSpaceHeld) {
+                gain.connect(latchGainNode);
+                latchedNotes.set(midiNote, { oscillators, gain });
+            } else {
+                gain.connect(masterGainNode);
+                activeOscillators.set(midiNote, { oscillators, gain });
+            }
+
+            const el = document.getElementById(`key-${midiNote}`);
+            if (el) el.classList.add('active');
+        }
+
+        function handleNoteOff(midiNote) {
+            if (latchedNotes.has(midiNote)) return;
+            const noteObj = activeOscillators.get(midiNote);
+            if (noteObj) {
+                stopWithEnvelope(midiNote, noteObj);
+                activeOscillators.delete(midiNote);
+            }
+        }
+
+        function stopWithEnvelope(midiNote, noteObj) {
+            const { oscillators, gain } = noteObj;
+            const now = audioCtx.currentTime;
+            
+            // Catch the envelope wherever it currently is (Attack or Sustain)
+            gain.gain.cancelScheduledValues(now);
+            gain.gain.setValueAtTime(gain.gain.value, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + RELEASE);
+            
+            oscillators.forEach(osc => osc.stop(now + RELEASE + 0.05));
+
+            const el = document.getElementById(`key-${midiNote}`);
+            if (el) el.classList.remove('active');
+        }
+
+        function clearLatch() {
+            latchedNotes.forEach((noteObj, midiNote) => {
+                stopWithEnvelope(midiNote, noteObj);
+            });
+            latchedNotes.clear();
+            latchDisplay.innerText = "READY";
+            latchDisplay.classList.remove('text-red-400', 'text-blue-400');
+            latchDisplay.classList.add('text-slate-500');
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat) return;
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', ' '].includes(e.key)) e.preventDefault();
+
+            if (e.key === ' ') {
+                if (latchedNotes.size > 0) {
+                    clearLatch();
+                } else {
+                    isSpaceHeld = true;
+                    latchDisplay.innerText = "RECORDING...";
+                    latchDisplay.classList.add('text-red-400');
+                    latchDisplay.classList.remove('text-slate-500');
+                }
+                return;
+            }
+
+            if (e.key === 'ArrowDown') { baseOctave = 3; octaveDisplay.innerText = "C3 - F4"; return; }
+            if (e.key === 'ArrowLeft') { baseOctave = 4; octaveDisplay.innerText = "C4 - F5"; return; }
+            if (e.key === 'ArrowUp')   { baseOctave = 5; octaveDisplay.innerText = "C5 - F6"; return; }
+
+            const key = e.key.toLowerCase();
+            if (keyMap.hasOwnProperty(key)) {
+                const midiNote = (baseOctave + 1) * 12 + keyMap[key];
+                handleNoteOn(midiNote);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === ' ') {
+                isSpaceHeld = false;
+                if (latchedNotes.size > 0) {
+                    latchDisplay.innerText = "LATCHED (" + latchedNotes.size + ")";
+                    latchDisplay.classList.remove('text-red-400');
+                    latchDisplay.classList.add('text-blue-400');
+                } else {
+                    latchDisplay.innerText = "READY";
+                    latchDisplay.classList.remove('text-red-400');
+                    latchDisplay.classList.add('text-slate-500');
+                }
+                return;
+            }
+
+            const key = e.key.toLowerCase();
+            if (keyMap.hasOwnProperty(key)) {
+                const midiNote = (baseOctave + 1) * 12 + keyMap[key];
+                handleNoteOff(midiNote);
+            }
+        });
+
+        volumeSlider.addEventListener('input', (e) => {
+            if (masterGainNode) {
+                masterGainNode.gain.setTargetAtTime(e.target.value, audioCtx.currentTime, 0.02);
+            }
+        });
+
+        latchVolSlider.addEventListener('input', (e) => {
+            if (latchGainNode) {
+                latchGainNode.gain.setTargetAtTime(e.target.value, audioCtx.currentTime, 0.02);
+            }
+        });
+
+        window.addEventListener('blur', () => {
+            activeOscillators.forEach((obj, midi) => stopWithEnvelope(midi, obj));
+            activeOscillators.clear();
+            clearLatch();
+            isSpaceHeld = false;
+        });
+
+        window.addEventListener('resize', createKeyboard);
+        createKeyboard();
+    </script>
+</body>
+</html>
